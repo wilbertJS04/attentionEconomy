@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Market Sentiment Analyzer</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:      #0a0a0a;
+    --surface: #111;
+    --card:    #141414;
+    --border:  #222;
+    --yellow:  #f5c400;
+    --yellow2: #ffd740;
+    --green:   #26a69a;
+    --red:     #ef5350;
+    --text:    #f0f0f0;
+    --muted:   #555;
+    --muted2:  #333;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+  }
+  body::after {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 999; opacity: 0.4;
+  }
+  .top-bar { height: 3px; background: var(--yellow); position: fixed; top: 0; left: 0; right: 0; z-index: 100; }
+  .layout { max-width: 1080px; margin: 0 auto; padding: 72px 32px 80px; }
+
+  /* Header */
+  header { margin-bottom: 56px; }
+  .eyebrow {
+    font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: 0.25em;
+    color: var(--yellow); text-transform: uppercase; margin-bottom: 20px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .eyebrow::before { content: ''; display: block; width: 24px; height: 1px; background: var(--yellow); }
+  h1 { font-family: 'Bebas Neue', sans-serif; font-size: clamp(52px, 9vw, 96px); line-height: 0.9; margin-bottom: 20px; }
+  h1 em { color: var(--yellow); font-style: normal; }
+  .header-desc { font-size: 13px; color: var(--muted); font-family: 'DM Mono', monospace; line-height: 1.7; max-width: 460px; }
+
+  /* Input */
+  .input-section { margin-bottom: 40px; }
+  .input-label { font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 0.2em; color: var(--muted); text-transform: uppercase; margin-bottom: 10px; display: block; }
+  .input-row { display: flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; transition: border-color 0.2s; }
+  .input-row:focus-within { border-color: var(--yellow); }
+  input[type="text"] { flex: 1; background: var(--surface); border: none; padding: 16px 20px; font-family: 'DM Mono', monospace; font-size: 18px; color: var(--text); outline: none; letter-spacing: 0.06em; }
+  input[type="text"]::placeholder { color: var(--muted2); font-size: 15px; }
+  .btn { background: var(--yellow); color: #000; border: none; padding: 16px 32px; font-family: 'Bebas Neue', sans-serif; font-size: 20px; letter-spacing: 0.08em; cursor: pointer; transition: background 0.15s; white-space: nowrap; }
+  .btn:hover { background: var(--yellow2); }
+  .btn:disabled { background: var(--muted2); color: var(--muted); cursor: not-allowed; }
+  .input-hint { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); margin-top: 8px; }
+
+  /* Error */
+  .error-box { display: none; border-left: 3px solid var(--red); padding: 12px 16px; background: rgba(239,83,80,0.06); font-family: 'DM Mono', monospace; font-size: 12px; color: var(--red); margin-bottom: 32px; }
+  .error-box.active { display: block; }
+
+  /* Loading */
+  .loading { display: none; padding: 48px 0; text-align: center; }
+  .loading.active { display: block; }
+  .loading-bar-track { width: 200px; height: 2px; background: var(--border); margin: 0 auto 16px; overflow: hidden; }
+  .loading-bar-fill { height: 100%; background: var(--yellow); animation: loadbar 2.5s ease-in-out infinite; }
+  @keyframes loadbar { 0%{width:0%;margin-left:0} 50%{width:60%;margin-left:20%} 100%{width:0%;margin-left:100%} }
+  .loading-text { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--muted); letter-spacing: 0.1em; }
+
+  /* Results */
+  #results { display: none; }
+  #results.active { display: block; }
+  .results-meta { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+  .results-meta-label { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; }
+  .results-meta-date { font-family: 'DM Mono', monospace; font-size: 13px; color: var(--yellow); }
+
+  /* Stock cards */
+  .stocks-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; margin-bottom: 24px; }
+  @media(max-width:700px){ .stocks-grid { grid-template-columns:1fr; } }
+  .stock-card { background: var(--card); border: 1px solid var(--border); padding: 20px; position: relative; animation: slideUp 0.35s ease both; }
+  .stock-card:nth-child(2){ animation-delay:.07s; }
+  .stock-card:nth-child(3){ animation-delay:.14s; }
+  @keyframes slideUp { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:translateY(0)} }
+  .stock-card::before { content:''; position:absolute; left:0;top:0;bottom:0; width:3px; }
+  .stock-card.rank-1::before { background:var(--yellow); }
+  .stock-card.rank-2::before { background:rgba(245,196,0,0.5); }
+  .stock-card.rank-3::before { background:rgba(245,196,0,0.25); }
+  .card-rank { font-family:'DM Mono',monospace; font-size:10px; letter-spacing:.15em; color:var(--muted); text-transform:uppercase; margin-bottom:12px; }
+  .card-top { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px; }
+  .card-ticker { font-family:'Bebas Neue',sans-serif; font-size:38px; line-height:1; }
+  .card-name { font-size:11px; font-family:'DM Mono',monospace; color:var(--muted); margin-top:3px; }
+  .dir-pill { font-family:'DM Mono',monospace; font-size:10px; font-weight:500; letter-spacing:.15em; text-transform:uppercase; padding:4px 10px; border-radius:2px; }
+  .dir-pill.bullish { background:rgba(38,166,154,0.15); color:var(--green); }
+  .dir-pill.bearish { background:rgba(239,83,80,0.15); color:var(--red); }
+  .dir-pill.neutral { background:rgba(245,196,0,0.10); color:var(--yellow); }
+  .conf-row { display:flex; justify-content:space-between; font-family:'DM Mono',monospace; font-size:10px; color:var(--muted); margin-bottom:5px; }
+  .conf-track { height:2px; background:var(--border); margin-bottom:14px; overflow:hidden; }
+  .conf-fill { height:100%; transition:width 1s ease; }
+  .bullish .conf-fill { background:var(--green); }
+  .bearish .conf-fill { background:var(--red); }
+  .neutral  .conf-fill { background:var(--yellow); }
+  .meta-tags { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:12px; }
+  .tag { font-family:'DM Mono',monospace; font-size:10px; padding:3px 7px; border:1px solid var(--border); color:var(--muted); border-radius:2px; }
+  .tag.hi { color:var(--yellow); border-color:rgba(245,196,0,0.25); }
+  .tag.up { color:var(--green);  border-color:rgba(38,166,154,0.25); }
+  .tag.dn { color:var(--red);    border-color:rgba(239,83,80,0.25); }
+  .signal-row { display:flex; gap:8px; margin-bottom:12px; }
+  .sig { font-family:'DM Mono',monospace; font-size:10px; color:var(--muted); }
+  .sig b { color:var(--text); }
+  .card-reasoning { font-size:12px; line-height:1.6; color:var(--muted); border-top:1px solid var(--border); padding-top:10px; }
+
+  /* ── Candlestick chart section ── */
+  .chart-section {
+    margin-bottom: 24px;
+    animation: slideUp 0.35s ease 0.2s both;
+  }
+
+  .chart-tabs {
+    display: flex;
+    gap: 0;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 0;
+  }
+
+  .chart-tab {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 10px 20px;
+    cursor: pointer;
+    color: var(--muted);
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    transition: color 0.15s, border-color 0.15s;
+    background: none;
+    border-top: none;
+    border-left: none;
+    border-right: none;
+  }
+
+  .chart-tab:hover { color: var(--text); }
+  .chart-tab.active { color: var(--yellow); border-bottom-color: var(--yellow); }
+
+  .chart-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-top: none;
+    padding: 0;
+    position: relative;
+  }
+
+  /* OHLC info bar */
+  .ohlc-bar {
+    display: flex;
+    gap: 20px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    flex-wrap: wrap;
+  }
+
+  .ohlc-item { color: var(--muted); }
+  .ohlc-item span { color: var(--text); margin-left: 4px; }
+  .ohlc-item.up span { color: var(--green); }
+  .ohlc-item.dn span { color: var(--red); }
+
+  /* The canvas area */
+  .canvas-wrap {
+    position: relative;
+    width: 100%;
+    height: 360px;
+    overflow: hidden;
+  }
+
+  canvas#chartCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Volume canvas below */
+  .vol-wrap {
+    position: relative;
+    width: 100%;
+    height: 80px;
+    border-top: 1px solid var(--border);
+  }
+
+  canvas#volCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* No data msg */
+  .no-chart {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 360px;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* Crosshair tooltip */
+  .chart-tooltip {
+    position: absolute;
+    background: rgba(20,20,20,0.95);
+    border: 1px solid var(--border);
+    padding: 8px 12px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--text);
+    pointer-events: none;
+    display: none;
+    z-index: 10;
+    white-space: nowrap;
+    line-height: 1.7;
+  }
+
+  /* Summary */
+  .divider { height: 1px; background: var(--border); margin: 24px 0; }
+  .summary-block { border: 1px solid var(--border); border-left: 3px solid var(--yellow); background: var(--card); padding: 24px 28px; animation: slideUp 0.35s ease 0.3s both; }
+  .summary-eyebrow { font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 0.2em; color: var(--yellow); text-transform: uppercase; margin-bottom: 12px; }
+  .summary-body { font-size: 14px; line-height: 1.85; color: #777; }
+</style>
+</head>
+<body>
+<div class="top-bar"></div>
+<div class="layout">
+
+  <header>
+    <div class="eyebrow">Market Intelligence</div>
+    <h1>STOCK<br>SENTIMENT<br><em>ANALYSIS</em></h1>
+    <p class="header-desc">Enter a date between 2016–2019 to surface the top 3 most-tweeted stocks that week and their AI-generated sentiment.</p>
+  </header>
+
+  <div class="input-section">
+    <label class="input-label" for="dateInput">Week to analyze</label>
+    <div class="input-row">
+      <input type="text" id="dateInput" placeholder="DD / MM / YYYY" maxlength="10">
+      <button class="btn" id="analyzeBtn" onclick="analyze()">ANALYZE</button>
+    </div>
+    <p class="input-hint">e.g. 15/03/2018 — results show the 7-day window around your date</p>
+  </div>
+
+  <div class="error-box" id="errorBox"></div>
+  <div class="loading" id="loading">
+    <div class="loading-bar-track"><div class="loading-bar-fill"></div></div>
+    <p class="loading-text" id="loadingText">LOADING TWEET DATA</p>
+  </div>
+
+  <div id="results">
+    <div class="results-meta">
+      <span class="results-meta-label">Top 3 most tweeted · Week of</span>
+      <span class="results-meta-date" id="weekLabel">—</span>
+    </div>
+
+    <!-- Stock cards -->
+    <div class="stocks-grid" id="stocksGrid"></div>
+
+    <!-- Candlestick chart -->
+    <div class="chart-section">
+      <div class="chart-tabs" id="chartTabs"></div>
+      <div class="chart-box">
+        <div class="ohlc-bar" id="ohlcBar">
+          <span class="ohlc-item">Hover over chart to see OHLC data</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="chartCanvas"></canvas>
+          <div class="chart-tooltip" id="chartTooltip"></div>
+        </div>
+        <div class="vol-wrap">
+          <canvas id="volCanvas"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="summary-block">
+      <div class="summary-eyebrow">Weekly Market Summary</div>
+      <p class="summary-body" id="summaryText"></p>
+    </div>
+  </div>
+</div>
+
+<script>
+const RANKS = ['#1 MOST TWEETED', '#2 MOST TWEETED', '#3 MOST TWEETED'];
+let currentCandles = {};
+let activeSymbol   = null;
+
+// ── Analyze ───────────────────────────────────────────────────────────────────
+async function analyze() {
+    const dateVal = document.getElementById('dateInput').value.trim();
+    const btn     = document.getElementById('analyzeBtn');
+    const loading = document.getElementById('loading');
+    const results = document.getElementById('results');
+    const errBox  = document.getElementById('errorBox');
+
+    errBox.className  = 'error-box';
+    results.className = '';
+    loading.className = 'loading active';
+    btn.disabled      = true;
+
+    const steps = ['LOADING TWEET DATA', 'FETCHING STOCK PRICES', 'ASKING GROQ AI...'];
+    let step = 0;
+    const stepInterval = setInterval(() => {
+        step = Math.min(step + 1, steps.length - 1);
+        document.getElementById('loadingText').textContent = steps[step];
+    }, 1800);
+
+    try {
+        const res  = await fetch('/analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ date: dateVal })
+        });
+        const data = await res.json();
+        clearInterval(stepInterval);
+        if (!res.ok) throw new Error(data.error || 'Something went wrong');
+        loading.className = 'loading';
+        renderResults(data);
+    } catch (err) {
+        clearInterval(stepInterval);
+        loading.className = 'loading';
+        errBox.textContent = err.message;
+        errBox.className   = 'error-box active';
+    }
+    btn.disabled = false;
+}
+
+// ── Render everything ─────────────────────────────────────────────────────────
+function renderResults({ date, topStocks, tweetSentiment, prices, candlesticks, result }) {
+    document.getElementById('weekLabel').textContent = date;
+    document.getElementById('summaryText').textContent = result.market_summary;
+    currentCandles = candlesticks || {};
+
+    // Stock cards
+    const grid = document.getElementById('stocksGrid');
+    grid.innerHTML = '';
+    topStocks.forEach((ticker, i) => {
+        const s  = result.sentiment[ticker];
+        const ts = tweetSentiment[ticker];
+        const p  = prices[ticker];
+        if (!s) return;
+        const dir      = (s.direction || 'neutral').toLowerCase();
+        const conf     = Math.round((s.confidence || 0) * 100);
+        const change   = p?.change24h ?? null;
+        const chgStr   = change !== null ? `${change >= 0 ? '+' : ''}${change.toFixed(2)}%` : '';
+        const chgClass = change > 0 ? 'up' : change < 0 ? 'dn' : '';
+
+        grid.innerHTML += `
+        <div class="stock-card ${dir} rank-${i+1}">
+          <div class="card-rank">${RANKS[i]}</div>
+          <div class="card-top">
+            <div>
+              <div class="card-ticker">${ticker}</div>
+              <div class="card-name">${ts?.stockName || ticker}</div>
+            </div>
+            <div class="dir-pill ${dir}">${dir}</div>
+          </div>
+          <div class="conf-row"><span>Confidence</span><span>${conf}%</span></div>
+          <div class="conf-track"><div class="conf-fill" style="width:${conf}%"></div></div>
+          <div class="meta-tags">
+            <span class="tag hi">🐦 ${(ts?.tweetCount||0).toLocaleString()} tweets</span>
+            ${p ? `<span class="tag">$${p.price.toFixed(2)}</span>` : ''}
+            ${chgStr ? `<span class="tag ${chgClass}">${chgStr}</span>` : ''}
+          </div>
+          <div class="signal-row">
+            <span class="sig">Price: <b>${s.price_signal||'—'}</b></span>
+            <span class="sig">·</span>
+            <span class="sig">Tweet: <b>${s.tweet_signal||'—'}</b></span>
+          </div>
+          <div class="card-reasoning">${s.reasoning}</div>
+        </div>`;
+    });
+
+    // Chart tabs
+    const tabs = document.getElementById('chartTabs');
+    tabs.innerHTML = '';
+    topStocks.forEach((ticker, i) => {
+        const btn = document.createElement('button');
+        btn.className = 'chart-tab' + (i === 0 ? ' active' : '');
+        btn.textContent = ticker;
+        btn.onclick = () => switchTab(ticker, btn);
+        tabs.appendChild(btn);
+    });
+
+    // Draw first chart
+    activeSymbol = topStocks[0];
+    drawCandlestickChart(activeSymbol, result.sentiment);
+
+    // Show synthetic badge if first stock uses simulated data
+    const firstCandles = currentCandles[topStocks[0]] || [];
+    const badge = document.getElementById("syntheticBadge");
+    if (badge) badge.style.display = (firstCandles.length > 0 && firstCandles[0].synthetic) ? "block" : "none";
+
+    document.getElementById('results').className = 'active';
+}
+
+function switchTab(ticker, btnEl) {
+    // Show synthetic badge if this stock uses simulated data
+    const candles = currentCandles[ticker] || [];
+    const isSynth = candles.length > 0 && candles[0].synthetic;
+    const badge = document.getElementById("syntheticBadge");
+    if (badge) badge.style.display = isSynth ? "block" : "none";
+    document.querySelectorAll('.chart-tab').forEach(b => b.classList.remove('active'));
+    btnEl.classList.add('active');
+    activeSymbol = ticker;
+    drawCandlestickChart(ticker, null);
+}
+
+// ── Candlestick chart renderer ────────────────────────────────────────────────
+function drawCandlestickChart(symbol, sentimentData) {
+    const candles = currentCandles[symbol] || [];
+    const canvas  = document.getElementById('chartCanvas');
+    const volCvs  = document.getElementById('volCanvas');
+    const wrap    = canvas.parentElement;
+    const volWrap = volCvs.parentElement;
+    const tooltip = document.getElementById('chartTooltip');
+    const ohlcBar = document.getElementById('ohlcBar');
+
+    if (candles.length === 0) {
+        const ctx = canvas.getContext('2d');
+        canvas.width  = wrap.clientWidth;
+        canvas.height = wrap.clientHeight;
+        ctx.fillStyle = '#555';
+        ctx.font = '12px DM Mono, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('No historical data available (Alpha Vantage limit may be reached)', canvas.width/2, canvas.height/2);
+        return;
+    }
+
+    // Set canvas sizes
+    canvas.width  = wrap.clientWidth  * devicePixelRatio;
+    canvas.height = wrap.clientHeight * devicePixelRatio;
+    canvas.style.width  = wrap.clientWidth  + 'px';
+    canvas.style.height = wrap.clientHeight + 'px';
+
+    volCvs.width  = volWrap.clientWidth  * devicePixelRatio;
+    volCvs.height = volWrap.clientHeight * devicePixelRatio;
+    volCvs.style.width  = volWrap.clientWidth  + 'px';
+    volCvs.style.height = volWrap.clientHeight + 'px';
+
+    const ctx    = canvas.getContext('2d');
+    const volCtx = volCvs.getContext('2d');
+    ctx.scale(devicePixelRatio, devicePixelRatio);
+    volCtx.scale(devicePixelRatio, devicePixelRatio);
+
+    const W  = wrap.clientWidth;
+    const H  = wrap.clientHeight;
+    const VH = volWrap.clientHeight;
+
+    const PAD_L = 60, PAD_R = 20, PAD_T = 20, PAD_B = 30;
+    const chartW = W - PAD_L - PAD_R;
+    const chartH = H - PAD_T - PAD_B;
+
+    const prices = candles.flatMap(c => [c.h, c.l]);
+    const minP   = Math.min(...prices);
+    const maxP   = Math.max(...prices);
+    const pRange = maxP - minP || 1;
+    const pad    = pRange * 0.05;
+
+    const maxVol = Math.max(...candles.map(c => c.vol));
+
+    const n         = candles.length;
+    const candleW   = Math.max(4, Math.floor(chartW / n) - 2);
+    const candleGap = Math.floor(chartW / n);
+
+    function xPos(i) { return PAD_L + i * candleGap + candleGap / 2; }
+    function yPos(p) { return PAD_T + chartH - ((p - minP + pad) / (pRange + pad * 2)) * chartH; }
+
+    // ── Background ────────────────────────────────────────────────────────────
+    ctx.fillStyle = '#141414';
+    ctx.fillRect(0, 0, W, H);
+
+    // ── Grid lines ────────────────────────────────────────────────────────────
+    ctx.strokeStyle = '#1e1e1e';
+    ctx.lineWidth   = 1;
+    const priceSteps = 6;
+    for (let i = 0; i <= priceSteps; i++) {
+        const p = minP - pad + (pRange + pad * 2) * (i / priceSteps);
+        const y = yPos(p);
+        ctx.beginPath();
+        ctx.moveTo(PAD_L, y);
+        ctx.lineTo(W - PAD_R, y);
+        ctx.stroke();
+
+        // Price label
+        ctx.fillStyle   = '#444';
+        ctx.font        = '10px DM Mono, monospace';
+        ctx.textAlign   = 'right';
+        ctx.fillText('$' + p.toFixed(2), PAD_L - 6, y + 3);
+    }
+
+    // ── Date labels ───────────────────────────────────────────────────────────
+    const labelStep = Math.ceil(n / 6);
+    ctx.fillStyle = '#444';
+    ctx.font      = '10px DM Mono, monospace';
+    ctx.textAlign = 'center';
+    for (let i = 0; i < n; i += labelStep) {
+        const d = new Date(candles[i].x);
+        const label = `${d.getMonth()+1}/${d.getDate()}`;
+        ctx.fillText(label, xPos(i), H - 8);
+    }
+
+    // ── Candles ───────────────────────────────────────────────────────────────
+    candles.forEach((c, i) => {
+        const x    = xPos(i);
+        const isUp = c.c >= c.o;
+        const col  = isUp ? '#26a69a' : '#ef5350';
+        const half = Math.max(2, Math.floor(candleW / 2));
+
+        // Wick
+        ctx.strokeStyle = col;
+        ctx.lineWidth   = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, yPos(c.h));
+        ctx.lineTo(x, yPos(c.l));
+        ctx.stroke();
+
+        // Body
+        const yO = yPos(c.o);
+        const yC = yPos(c.c);
+        const top = Math.min(yO, yC);
+        const ht  = Math.max(1, Math.abs(yO - yC));
+
+        ctx.fillStyle = col;
+        ctx.fillRect(x - half, top, half * 2, ht);
+    });
+
+    // ── Volume bars ───────────────────────────────────────────────────────────
+    volCtx.fillStyle = '#141414';
+    volCtx.fillRect(0, 0, volCvs.clientWidth, VH);
+
+    candles.forEach((c, i) => {
+        const x    = xPos(i);
+        const isUp = c.c >= c.o;
+        const col  = isUp ? 'rgba(38,166,154,0.4)' : 'rgba(239,83,80,0.4)';
+        const barH = (c.vol / maxVol) * (VH - 10);
+        const half = Math.max(2, Math.floor(candleW / 2));
+
+        volCtx.fillStyle = col;
+        volCtx.fillRect(x - half, VH - barH, half * 2, barH);
+    });
+
+    // ── Crosshair & hover ─────────────────────────────────────────────────────
+    const oldCanvas = canvas.cloneNode(false);
+    canvas.parentElement.replaceChild(canvas, canvas);
+
+    canvas.onmousemove = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const mx   = e.clientX - rect.left;
+        const my   = e.clientY - rect.top;
+
+        // Find nearest candle
+        let nearest = -1, minDist = Infinity;
+        candles.forEach((c, i) => {
+            const dist = Math.abs(xPos(i) - mx);
+            if (dist < minDist) { minDist = dist; nearest = i; }
+        });
+
+        if (nearest < 0 || minDist > candleGap) {
+            tooltip.style.display = 'none';
+            ohlcBar.innerHTML = '<span class="ohlc-item">Hover over chart to see OHLC data</span>';
+            return;
+        }
+
+        const c    = candles[nearest];
+        const x    = xPos(nearest);
+        const isUp = c.c >= c.o;
+        const col  = isUp ? '#26a69a' : '#ef5350';
+        const chg  = ((c.c - c.o) / c.o * 100).toFixed(2);
+        const chgStr = `${isUp ? '+' : ''}${chg}%`;
+
+        // Redraw with crosshair
+        ctx.clearRect(0, 0, W, H);
+
+        // Redraw bg + grid
+        ctx.fillStyle = '#141414';
+        ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = '#1e1e1e';
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= priceSteps; i++) {
+            const p = minP - pad + (pRange + pad * 2) * (i / priceSteps);
+            const y = yPos(p);
+            ctx.beginPath(); ctx.moveTo(PAD_L, y); ctx.lineTo(W - PAD_R, y); ctx.stroke();
+            ctx.fillStyle = '#444'; ctx.font = '10px DM Mono, monospace'; ctx.textAlign = 'right';
+            ctx.fillText('$' + p.toFixed(2), PAD_L - 6, y + 3);
+        }
+        for (let i = 0; i < n; i += labelStep) {
+            const d = new Date(candles[i].x);
+            ctx.fillStyle = '#444'; ctx.font = '10px DM Mono, monospace'; ctx.textAlign = 'center';
+            ctx.fillText(`${d.getMonth()+1}/${d.getDate()}`, xPos(i), H - 8);
+        }
+
+        // Redraw candles
+        candles.forEach((cv, i) => {
+            const cx   = xPos(i);
+            const up   = cv.c >= cv.o;
+            const cc   = i === nearest ? (up ? '#52d6ca' : '#ff7070') : (up ? '#26a69a' : '#ef5350');
+            const half = Math.max(2, Math.floor(candleW / 2));
+            ctx.strokeStyle = cc; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(cx, yPos(cv.h)); ctx.lineTo(cx, yPos(cv.l)); ctx.stroke();
+            const yO2 = yPos(cv.o), yC2 = yPos(cv.c);
+            ctx.fillStyle = cc;
+            ctx.fillRect(cx - half, Math.min(yO2, yC2), half * 2, Math.max(1, Math.abs(yO2 - yC2)));
+        });
+
+        // Crosshair lines
+        const cy = yPos(c.c);
+        ctx.strokeStyle = 'rgba(245,196,0,0.3)';
+        ctx.lineWidth   = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(x, PAD_T); ctx.lineTo(x, H - PAD_B); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(PAD_L, cy); ctx.lineTo(W - PAD_R, cy); ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Price label on Y axis
+        ctx.fillStyle = '#f5c400';
+        ctx.fillRect(0, cy - 9, PAD_L - 3, 18);
+        ctx.fillStyle = '#000';
+        ctx.font = '10px DM Mono, monospace'; ctx.textAlign = 'right';
+        ctx.fillText('$' + c.c.toFixed(2), PAD_L - 5, cy + 3);
+
+        // Tooltip
+        const d = new Date(c.x);
+        const dateStr = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        tooltip.innerHTML = `
+          <b style="color:${col}">${symbol} · ${dateStr}</b><br>
+          O: $${c.o.toFixed(2)} &nbsp; H: $${c.h.toFixed(2)}<br>
+          L: $${c.l.toFixed(2)} &nbsp; C: $${c.c.toFixed(2)}<br>
+          Change: <span style="color:${col}">${chgStr}</span><br>
+          Vol: ${(c.vol/1e6).toFixed(2)}M
+        `;
+        tooltip.style.display = 'block';
+        let tx = mx + 14, ty = my - 10;
+        if (tx + 160 > W) tx = mx - 170;
+        if (ty < 0) ty = 10;
+        tooltip.style.left = tx + 'px';
+        tooltip.style.top  = ty + 'px';
+
+        // OHLC bar
+        ohlcBar.innerHTML = `
+          <span class="ohlc-item">O: <span>$${c.o.toFixed(2)}</span></span>
+          <span class="ohlc-item">H: <span>$${c.h.toFixed(2)}</span></span>
+          <span class="ohlc-item">L: <span>$${c.l.toFixed(2)}</span></span>
+          <span class="ohlc-item ${isUp?'up':'dn'}">C: <span>$${c.c.toFixed(2)}</span></span>
+          <span class="ohlc-item ${isUp?'up':'dn'}">${chgStr}</span>
+          <span class="ohlc-item">Vol: <span>${(c.vol/1e6).toFixed(2)}M</span></span>
+        `;
+    };
+
+    canvas.onmouseleave = () => {
+        tooltip.style.display = 'none';
+        ohlcBar.innerHTML = '<span class="ohlc-item">Hover over chart to see OHLC data</span>';
+        // Redraw clean
+        drawCandlestickChart(symbol, null);
+    };
+}
+
+document.getElementById('dateInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') analyze();
+});
+
+window.addEventListener('resize', () => {
+    if (activeSymbol) drawCandlestickChart(activeSymbol, null);
+});
+</script>
+</body>
+</html>
